@@ -25,108 +25,119 @@ Plots:
     - Figure 3b: scatter of temperature vs. total with fitted line
 """
 
-import matplotlib.pyplot as plt
-import numpy as np
-import pandas as pd
-from scipy import stats
+import matplotlib.pyplot as plt #plotting
+import numpy as np #arrays, least squares
+import pandas as pd #binning wind speeds
+from scipy import stats #t-tests, regression, correlation
 
-from load_data import FIG_DIR, load_games
+from load_data import FIG_DIR, load_games #cleaned data and figure folder
 
-WINDY_MPH = 15
+##Variables##
+
+WINDY_MPH = 15 #windy game threshold [mph]
+
+##Functions##
 
 
 def analyze(df):
-    d = df[df["is_outdoor"]].dropna(subset=["wind", "temp", "total"]).copy()
+#Fit total points vs wind and temp, run t-test and over/under check, return data, coefficients, and metrics
+    d = df[df["is_outdoor"]].dropna(subset=["wind", "temp", "total"]).copy() #outdoor games with weather data
 
-    # Multiple linear regression with numpy least squares
-    X = np.column_stack([np.ones(len(d)), d["wind"], d["temp"]])
-    y = d["total"].to_numpy()
-    coef, *_ = np.linalg.lstsq(X, y, rcond=None)
-    y_hat = X @ coef
-    r2 = 1 - np.sum((y - y_hat) ** 2) / np.sum((y - y.mean()) ** 2)
+    #Multiple linear regression with numpy least squares
+    X = np.column_stack([np.ones(len(d)), d["wind"], d["temp"]]) #columns: 1, wind, temp
+    y = d["total"].to_numpy() #total points
+    coef, *_ = np.linalg.lstsq(X, y, rcond=None) #b0, b1, b2
+    y_hat = X @ coef #predicted totals
+    r2 = 1 - np.sum((y - y_hat) ** 2) / np.sum((y - y.mean()) ** 2) #R squared
 
-    # Standard errors and p-values for each coefficient
-    n, k = X.shape
-    sigma2 = np.sum((y - y_hat) ** 2) / (n - k)
-    se = np.sqrt(np.diag(sigma2 * np.linalg.inv(X.T @ X)))
-    pvals = 2 * stats.t.sf(np.abs(coef / se), n - k)
+    #Standard errors and p-values for each coefficient
+    n, k = X.shape #number of games, number of coefficients
+    sigma2 = np.sum((y - y_hat) ** 2) / (n - k) #residual variance
+    se = np.sqrt(np.diag(sigma2 * np.linalg.inv(X.T @ X))) #standard errors
+    pvals = 2 * stats.t.sf(np.abs(coef / se), n - k) #two-sided p-values
 
-    windy = d.loc[d["wind"] >= WINDY_MPH, "total"]
-    calm = d.loc[d["wind"] < WINDY_MPH, "total"]
-    tt = stats.ttest_ind(windy, calm, equal_var=False)
+    windy = d.loc[d["wind"] >= WINDY_MPH, "total"] #totals in windy games
+    calm = d.loc[d["wind"] < WINDY_MPH, "total"] #totals in calm games
+    tt = stats.ttest_ind(windy, calm, equal_var=False) #Welch t-test, windy vs calm
 
-    # Control check: does the betting over/under already price in wind?
-    # If the market accounts for wind, the miss (total - total_line)
-    # should not depend on wind speed.
-    b = d.dropna(subset=["total_line"])
-    miss = b["total"] - b["total_line"]
-    line_fit = stats.linregress(b["wind"], b["total_line"])
-    miss_fit = stats.linregress(b["wind"], miss)
-    b_windy = b["wind"] >= WINDY_MPH
-    decided = miss != 0  # pushes removed
-    under_windy = (miss[b_windy & decided] < 0).mean() * 100
-    under_calm = (miss[~b_windy & decided] < 0).mean() * 100
+    #Control check: does the betting over/under already price in wind?
+    #If the market accounts for wind, the miss (total - total_line)
+    #should not depend on wind speed.
+    b = d.dropna(subset=["total_line"]) #games with an over/under line
+    miss = b["total"] - b["total_line"] #actual minus line
+    line_fit = stats.linregress(b["wind"], b["total_line"]) #line vs wind
+    miss_fit = stats.linregress(b["wind"], miss) #miss vs wind
+    b_windy = b["wind"] >= WINDY_MPH #True for windy games
+    decided = miss != 0 #pushes removed
+    under_windy = (miss[b_windy & decided] < 0).mean() * 100 #% under, windy games
+    under_calm = (miss[~b_windy & decided] < 0).mean() * 100 #% under, calm games
 
     metrics = {
-        "games": len(d),
-        "intercept": coef[0],
-        "pts_per_mph_wind": coef[1],
-        "pts_per_degF": coef[2],
-        "p_wind": pvals[1],
-        "p_temp": pvals[2],
-        "R2": r2,
-        "r_wind": stats.pearsonr(d["wind"], d["total"])[0],
-        "r_temp": stats.pearsonr(d["temp"], d["total"])[0],
-        "mean_total_windy": windy.mean(),
-        "mean_total_calm": calm.mean(),
-        "n_windy": len(windy),
-        "welch_t": tt.statistic,
-        "welch_p": tt.pvalue,
-        "line_pts_per_mph": line_fit.slope,
-        "line_p": line_fit.pvalue,
-        "miss_pts_per_mph": miss_fit.slope,
-        "miss_p": miss_fit.pvalue,
-        "under_pct_windy": under_windy,
-        "under_pct_calm": under_calm,
+        "games": len(d), #number of games
+        "intercept": coef[0], #b0
+        "pts_per_mph_wind": coef[1], #b1
+        "pts_per_degF": coef[2], #b2
+        "p_wind": pvals[1], #wind p-value
+        "p_temp": pvals[2], #temp p-value
+        "R2": r2, #R squared
+        "r_wind": stats.pearsonr(d["wind"], d["total"])[0], #correlation with wind
+        "r_temp": stats.pearsonr(d["temp"], d["total"])[0], #correlation with temp
+        "mean_total_windy": windy.mean(), #average total, windy
+        "mean_total_calm": calm.mean(), #average total, calm
+        "n_windy": len(windy), #number of windy games
+        "welch_t": tt.statistic, #Welch t
+        "welch_p": tt.pvalue, #Welch p-value
+        "line_pts_per_mph": line_fit.slope, #line slope vs wind
+        "line_p": line_fit.pvalue, #line p-value
+        "miss_pts_per_mph": miss_fit.slope, #miss slope vs wind
+        "miss_p": miss_fit.pvalue, #miss p-value
+        "under_pct_windy": under_windy, #% under, windy
+        "under_pct_calm": under_calm, #% under, calm
     }
-    return d, coef, metrics
+    return d, coef, metrics #data, coefficients, results
+
+##Plotting functions##
 
 
 def plot(d, coef):
-    FIG_DIR.mkdir(exist_ok=True)
+#Figure 3: total points by wind bin, Figure 3b: temperature vs total with fit
+    FIG_DIR.mkdir(exist_ok=True) #make figures folder if missing
 
-    bins = [0, 5, 10, 15, 20, 100]
-    labels = ["0-4", "5-9", "10-14", "15-19", "20+"]
-    d["wind_bin"] = pd.cut(d["wind"], bins=bins, labels=labels, right=False)
-    g = d.groupby("wind_bin", observed=True)["total"]
-    means, sems, counts = g.mean(), g.sem(), g.size()
+    #Figure 3
+    bins = [0, 5, 10, 15, 20, 100] #wind bin edges [mph]
+    labels = ["0-4", "5-9", "10-14", "15-19", "20+"] #wind bin labels
+    d["wind_bin"] = pd.cut(d["wind"], bins=bins, labels=labels, right=False) #assign each game a bin
+    g = d.groupby("wind_bin", observed=True)["total"] #totals grouped by bin
+    means, sems, counts = g.mean(), g.sem(), g.size() #mean, standard error, count per bin
 
-    fig, ax = plt.subplots(figsize=(7, 4.5))
+    fig, ax = plt.subplots(figsize=(7, 4.5)) #new figure
     ax.bar(means.index.astype(str), means, yerr=1.96 * sems, capsize=4,
-           color="#1f77b4")
-    for i, (m, c) in enumerate(zip(means, counts)):
+           color="#1f77b4") #bars with 95% CI error bars
+    for i, (m, c) in enumerate(zip(means, counts)): #label each bar with game count
         ax.text(i, 1, f"n={c}", ha="center", color="white", fontsize=9)
-    ax.set_xlabel("Wind speed at kickoff (mph)")
-    ax.set_ylabel("Average combined points")
-    ax.set_title("Figure 3: Total Points by Wind Speed (outdoor games, 95% CI)")
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig3_points_by_wind.png", dpi=150)
+    ax.set_xlabel("Wind speed at kickoff (mph)") #x axis label
+    ax.set_ylabel("Average combined points") #y axis label
+    ax.set_title("Figure 3: Total Points by Wind Speed (outdoor games, 95% CI)") #title
+    fig.tight_layout() #fix labeling
+    fig.savefig(FIG_DIR / "fig3_points_by_wind.png", dpi=150) #save figure
 
-    fig, ax = plt.subplots(figsize=(7, 4.5))
-    ax.scatter(d["temp"], d["total"], s=6, alpha=0.25)
-    t = np.linspace(d["temp"].min(), d["temp"].max(), 100)
+    #Figure 3b
+    fig, ax = plt.subplots(figsize=(7, 4.5)) #new figure
+    ax.scatter(d["temp"], d["total"], s=6, alpha=0.25) #one dot per game
+    t = np.linspace(d["temp"].min(), d["temp"].max(), 100) #temperatures for fit line
     ax.plot(t, coef[0] + coef[1] * d["wind"].mean() + coef[2] * t,
-            color="#d62728", lw=2, label="Regression (wind held at mean)")
-    ax.set_xlabel("Temperature at kickoff (deg F)")
-    ax.set_ylabel("Combined points")
-    ax.set_title("Figure 3b: Temperature vs. Total Points")
-    ax.legend()
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig3b_temp_vs_total.png", dpi=150)
-    plt.close("all")
+            color="#d62728", lw=2, label="Regression (wind held at mean)") #fit line, wind at average
+    ax.set_xlabel("Temperature at kickoff (deg F)") #x axis label
+    ax.set_ylabel("Combined points") #y axis label
+    ax.set_title("Figure 3b: Temperature vs. Total Points") #title
+    ax.legend() #legend
+    fig.tight_layout() #fix labeling
+    fig.savefig(FIG_DIR / "fig3b_temp_vs_total.png", dpi=150) #save figure
+    plt.close("all") #close figures
 
+##Results table##
 
-LABELS = {
+LABELS = { #metric key: (printed name, unit)
     "games": ("Games analyzed", ""),
     "intercept": ("Intercept b0", "pts"),
     "pts_per_mph_wind": ("Wind coefficient b1", "pts/mph"),
@@ -151,28 +162,29 @@ LABELS = {
 
 
 def report(m):
+#Print and return results table for Question 3
     lines = [
         "Question 3: How do wind and temperature affect total points in outdoor games?",
         "Method: multiple linear regression  total = b0 + b1*wind + b2*temp",
         "-" * 72,
-    ]
-    for k, v in m.items():
-        name, unit = LABELS[k]
-        if isinstance(v, float):
-            if k.endswith("_p") or k.startswith("p_"):
-                v = "< 0.001" if v < 0.001 else f"{v:.3f}"
+    ] #heading, method, divider
+    for k, v in m.items(): #for each metric
+        name, unit = LABELS[k] #printed name and unit
+        if isinstance(v, float): #format numbers
+            if k.endswith("_p") or k.startswith("p_"): #p-values
+                v = "< 0.001" if v < 0.001 else f"{v:.3f}" #very small p-value shown as < 0.001
             else:
-                v = f"{v:.3f}"
-        lines.append(f"  {name:<30}: {v} {unit}")
-    lines.append("-" * 72)
-    text = "\n".join(lines)
-    print(text)
+                v = f"{v:.3f}" #3 decimals
+        lines.append(f"  {name:<30}: {v} {unit}") #add row
+    lines.append("-" * 72) #divider
+    text = "\n".join(lines) #combine rows
+    print(text) #print table
     return text
 
 
-if __name__ == "__main__":
-    d, coef, m = analyze(load_games())
-    report(m)
-    plot(d, coef)
+if __name__ == "__main__": #run when file is executed
+    d, coef, m = analyze(load_games()) #run analysis
+    report(m) #print results
+    plot(d, coef) #save figures
     print("Figures saved to figures/fig3_points_by_wind.png and "
           "figures/fig3b_temp_vs_total.png")

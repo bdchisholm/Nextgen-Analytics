@@ -24,84 +24,95 @@ Plots:
     - Figure 2b: home win % per season
 """
 
-import matplotlib.pyplot as plt
-import numpy as np
-from scipy import stats
+import matplotlib.pyplot as plt #plotting
+import numpy as np #arrays, math functions
+from scipy import stats #t-tests, regression
 
-from load_data import FIG_DIR, load_games
+from load_data import FIG_DIR, load_games #cleaned data and figure folder
 
-SPLIT_SEASON = 2019  # first season of the "recent" era
+##Variables##
+
+SPLIT_SEASON = 2019 #first season of the "recent" era
+
+##Functions##
 
 
 def analyze(df):
-    d = df[df["location"] == "Home"].copy()
-    margin = d["result"]
+#Run t-tests and trend fit on home margin, return season table, trend, and metrics
+    d = df[df["location"] == "Home"].copy() #remove neutral site games
+    margin = d["result"] #home margin for each game
 
-    one = stats.ttest_1samp(margin, 0, alternative="greater")
+    one = stats.ttest_1samp(margin, 0, alternative="greater") #one-sample t-test, margin > 0
     ci = stats.t.interval(0.95, len(margin) - 1,
-                          loc=margin.mean(), scale=stats.sem(margin))
+                          loc=margin.mean(), scale=stats.sem(margin)) #95% confidence interval
 
-    early = d.loc[d["season"] < SPLIT_SEASON, "result"]
-    recent = d.loc[d["season"] >= SPLIT_SEASON, "result"]
-    two = stats.ttest_ind(early, recent, equal_var=False)
+    early = d.loc[d["season"] < SPLIT_SEASON, "result"] #1999-2018 margins
+    recent = d.loc[d["season"] >= SPLIT_SEASON, "result"] #2019-present margins
+    two = stats.ttest_ind(early, recent, equal_var=False) #Welch t-test, early vs recent
 
     by_season = d.groupby("season").agg(
         mean_margin=("result", "mean"),
         home_win_pct=("home_win", "mean"),
         games=("result", "size"),
-    )
-    by_season["home_win_pct"] *= 100
-    trend = stats.linregress(by_season.index, by_season["mean_margin"])
+    ) #per-season averages
+    by_season["home_win_pct"] *= 100 #convert to %
+    trend = stats.linregress(by_season.index, by_season["mean_margin"]) #trend of margin over seasons
 
     metrics = {
-        "games": len(d),
-        "mean_home_margin": margin.mean(),
-        "CI95_low": ci[0],
-        "CI95_high": ci[1],
-        "home_win_pct": d["home_win"].mean() * 100,
-        "one_sample_t": one.statistic,
-        "one_sample_p": one.pvalue,
-        f"mean_margin_pre{SPLIT_SEASON}": early.mean(),
-        f"mean_margin_{SPLIT_SEASON}on": recent.mean(),
-        "welch_t": two.statistic,
-        "welch_p": two.pvalue,
-        "trend_pts_per_season": trend.slope,
-        "trend_p": trend.pvalue,
-        "margin_2020": d.loc[d["season"] == 2020, "result"].mean(),
-        "home_win_pct_2020": d.loc[d["season"] == 2020, "home_win"].mean() * 100,
+        "games": len(d), #number of games
+        "mean_home_margin": margin.mean(), #average home margin
+        "CI95_low": ci[0], #CI lower bound
+        "CI95_high": ci[1], #CI upper bound
+        "home_win_pct": d["home_win"].mean() * 100, #home win %
+        "one_sample_t": one.statistic, #one-sample t
+        "one_sample_p": one.pvalue, #one-sample p-value
+        f"mean_margin_pre{SPLIT_SEASON}": early.mean(), #early era average
+        f"mean_margin_{SPLIT_SEASON}on": recent.mean(), #recent era average
+        "welch_t": two.statistic, #Welch t
+        "welch_p": two.pvalue, #Welch p-value
+        "trend_pts_per_season": trend.slope, #trend slope
+        "trend_p": trend.pvalue, #trend p-value
+        "margin_2020": d.loc[d["season"] == 2020, "result"].mean(), #2020 average margin
+        "home_win_pct_2020": d.loc[d["season"] == 2020, "home_win"].mean() * 100, #2020 home win %
     }
-    return by_season, trend, metrics
+    return by_season, trend, metrics #season table, trend, results
+
+##Plotting functions##
 
 
 def plot(by_season, trend):
-    FIG_DIR.mkdir(exist_ok=True)
-    seasons = by_season.index.to_numpy()
-    colors = ["#d62728" if s == 2020 else "#1f77b4" for s in seasons]
+#Figure 2: home margin by season with trend, Figure 2b: home win % by season
+    FIG_DIR.mkdir(exist_ok=True) #make figures folder if missing
+    seasons = by_season.index.to_numpy() #season years
+    colors = ["#d62728" if s == 2020 else "#1f77b4" for s in seasons] #2020 in red
 
-    fig, ax = plt.subplots(figsize=(9, 4.5))
-    ax.bar(seasons, by_season["mean_margin"], color=colors)
+    #Figure 2
+    fig, ax = plt.subplots(figsize=(9, 4.5)) #new figure
+    ax.bar(seasons, by_season["mean_margin"], color=colors) #average margin per season
     ax.plot(seasons, trend.slope * seasons + trend.intercept, "k--",
-            label=f"Trend: {trend.slope:+.3f} pts/season")
-    ax.axhline(0, color="k", lw=0.8)
-    ax.set_xlabel("Season")
-    ax.set_ylabel("Average home margin (pts)")
-    ax.set_title("Figure 2: Home-Field Advantage by Season (2020 = red, few fans)")
-    ax.legend()
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig2_home_field_by_season.png", dpi=150)
+            label=f"Trend: {trend.slope:+.3f} pts/season") #trend line
+    ax.axhline(0, color="k", lw=0.8) #zero line
+    ax.set_xlabel("Season") #x axis label
+    ax.set_ylabel("Average home margin (pts)") #y axis label
+    ax.set_title("Figure 2: Home-Field Advantage by Season (2020 = red, few fans)") #title
+    ax.legend() #legend
+    fig.tight_layout() #fix labeling
+    fig.savefig(FIG_DIR / "fig2_home_field_by_season.png", dpi=150) #save figure
 
-    fig, ax = plt.subplots(figsize=(9, 4))
-    ax.plot(seasons, by_season["home_win_pct"], marker="o")
-    ax.axhline(50, color="k", lw=0.8, ls=":")
-    ax.set_xlabel("Season")
-    ax.set_ylabel("Home win %")
-    ax.set_title("Figure 2b: Home Win Percentage by Season")
-    fig.tight_layout()
-    fig.savefig(FIG_DIR / "fig2b_home_win_pct.png", dpi=150)
-    plt.close("all")
+    #Figure 2b
+    fig, ax = plt.subplots(figsize=(9, 4)) #new figure
+    ax.plot(seasons, by_season["home_win_pct"], marker="o") #home win % per season
+    ax.axhline(50, color="k", lw=0.8, ls=":") #50% line
+    ax.set_xlabel("Season") #x axis label
+    ax.set_ylabel("Home win %") #y axis label
+    ax.set_title("Figure 2b: Home Win Percentage by Season") #title
+    fig.tight_layout() #fix labeling
+    fig.savefig(FIG_DIR / "fig2b_home_win_pct.png", dpi=150) #save figure
+    plt.close("all") #close figures
 
+##Results table##
 
-LABELS = {
+LABELS = { #metric key: (printed name, unit)
     "games": ("Games analyzed", ""),
     "mean_home_margin": ("Mean home margin", "pts"),
     "CI95_low": ("95% CI lower bound", "pts"),
@@ -121,29 +132,30 @@ LABELS = {
 
 
 def report(m):
+#Print and return results table for Question 2
     lines = [
         "Question 2: How big is home-field advantage, and has it changed over time?",
         "Method: one-sample t-test, Welch t-test (1999-2018 vs. 2019-present), "
         "linear trend",
         "-" * 72,
-    ]
-    for k, v in m.items():
-        name, unit = LABELS[k]
-        if isinstance(v, float):
-            if k.endswith("_p") or k.startswith("p_"):
-                v = "< 0.001" if v < 0.001 else f"{v:.3f}"
+    ] #heading, method, divider
+    for k, v in m.items(): #for each metric
+        name, unit = LABELS[k] #printed name and unit
+        if isinstance(v, float): #format numbers
+            if k.endswith("_p") or k.startswith("p_"): #p-values
+                v = "< 0.001" if v < 0.001 else f"{v:.3f}" #very small p-value shown as < 0.001
             else:
-                v = f"{v:.3f}"
-        lines.append(f"  {name:<26}: {v} {unit}")
-    lines.append("-" * 72)
-    text = "\n".join(lines)
-    print(text)
+                v = f"{v:.3f}" #3 decimals
+        lines.append(f"  {name:<26}: {v} {unit}") #add row
+    lines.append("-" * 72) #divider
+    text = "\n".join(lines) #combine rows
+    print(text) #print table
     return text
 
 
-if __name__ == "__main__":
-    by_season, trend, m = analyze(load_games())
-    report(m)
-    plot(by_season, trend)
+if __name__ == "__main__": #run when file is executed
+    by_season, trend, m = analyze(load_games()) #run analysis
+    report(m) #print results
+    plot(by_season, trend) #save figures
     print("Figures saved to figures/fig2_home_field_by_season.png and "
           "figures/fig2b_home_win_pct.png")
