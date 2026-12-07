@@ -1,0 +1,25 @@
+Question 3: How do wind and temperature affect total points in outdoor games?
+Method: multiple linear regression  total = b0 + b1*wind + b2*temp
+------------------------------------------------------------------------
+  Games analyzed                : 5024 
+  Intercept b0                  : 45.610 pts
+  Wind coefficient b1           : -0.253 pts/mph
+  Temperature coefficient b2    : -0.004 pts/deg F
+  p-value (wind)                : < 0.001 
+  p-value (temperature)         : 0.762 
+  R^2                           : 0.009 
+  Correlation r (wind)          : -0.095 
+  Correlation r (temperature)   : 0.006 
+  Mean total, windy (15+ mph)   : 40.421 pts
+  Mean total, calm (< 15 mph)   : 43.682 pts
+  Windy games                   : 649 
+  Welch t (windy vs. calm)      : -5.426 
+  p-value (windy vs. calm)      : < 0.001 
+  Over/under line vs. wind      : -0.082 pts/mph
+  p-value (line vs. wind)       : < 0.001 
+  Actual - line vs. wind        : -0.170 pts/mph
+  p-value (actual - line)       : < 0.001 
+  Went under, windy games       : 56.231 %
+  Went under, calm games        : 50.023 %
+------------------------------------------------------------------------
+Figures saved to figures/fig3_points_by_wind.png and figures/fig3b_temp_vs_total.png

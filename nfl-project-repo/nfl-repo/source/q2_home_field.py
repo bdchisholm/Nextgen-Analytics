@@ -16,6 +16,7 @@ Metrics:
     - per-season mean home margin
     - t statistic and p-value for each test
     - slope of the trend line (pts per season)
+    - 2020 season (few or no fans) home margin and home win %
 
 Plots:
     - Figure 2: average home margin per season (bar) with trend line
@@ -66,6 +67,8 @@ def analyze(df):
         "welch_p": two.pvalue,
         "trend_pts_per_season": trend.slope,
         "trend_p": trend.pvalue,
+        "margin_2020": d.loc[d["season"] == 2020, "result"].mean(),
+        "home_win_pct_2020": d.loc[d["season"] == 2020, "home_win"].mean() * 100,
     }
     return by_season, trend, metrics
 
@@ -98,9 +101,49 @@ def plot(by_season, trend):
     plt.close("all")
 
 
+LABELS = {
+    "games": ("Games analyzed", ""),
+    "mean_home_margin": ("Mean home margin", "pts"),
+    "CI95_low": ("95% CI lower bound", "pts"),
+    "CI95_high": ("95% CI upper bound", "pts"),
+    "home_win_pct": ("Home win percentage", "%"),
+    "one_sample_t": ("One-sample t", ""),
+    "one_sample_p": ("p-value (margin > 0)", ""),
+    f"mean_margin_pre{SPLIT_SEASON}": (f"Mean margin 1999-{SPLIT_SEASON - 1}", "pts"),
+    f"mean_margin_{SPLIT_SEASON}on": (f"Mean margin {SPLIT_SEASON}-present", "pts"),
+    "welch_t": ("Welch t (early vs. recent)", ""),
+    "welch_p": ("p-value (early vs. recent)", ""),
+    "trend_pts_per_season": ("Trend slope", "pts/season"),
+    "trend_p": ("p-value (trend)", ""),
+    "margin_2020": ("2020 mean home margin", "pts"),
+    "home_win_pct_2020": ("2020 home win percentage", "%"),
+}
+
+
+def report(m):
+    lines = [
+        "Question 2: How big is home-field advantage, and has it changed over time?",
+        "Method: one-sample t-test, Welch t-test (1999-2018 vs. 2019-present), "
+        "linear trend",
+        "-" * 72,
+    ]
+    for k, v in m.items():
+        name, unit = LABELS[k]
+        if isinstance(v, float):
+            if k.endswith("_p") or k.startswith("p_"):
+                v = "< 0.001" if v < 0.001 else f"{v:.3f}"
+            else:
+                v = f"{v:.3f}"
+        lines.append(f"  {name:<26}: {v} {unit}")
+    lines.append("-" * 72)
+    text = "\n".join(lines)
+    print(text)
+    return text
+
+
 if __name__ == "__main__":
     by_season, trend, m = analyze(load_games())
-    print("Question 2: Home-field advantage")
-    for k, v in m.items():
-        print(f"  {k:>22}: {v:.4g}")
+    report(m)
     plot(by_season, trend)
+    print("Figures saved to figures/fig2_home_field_by_season.png and "
+          "figures/fig2b_home_win_pct.png")

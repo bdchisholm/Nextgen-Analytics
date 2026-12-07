@@ -1,0 +1,20 @@
+Question 2: How big is home-field advantage, and has it changed over time?
+Method: one-sample t-test, Welch t-test (1999-2018 vs. 2019-present), linear trend
+------------------------------------------------------------------------
+  Games analyzed            : 7029 
+  Mean home margin          : 2.246 pts
+  95% CI lower bound        : 1.906 pts
+  95% CI upper bound        : 2.587 pts
+  Home win percentage       : 56.068 %
+  One-sample t              : 12.929 
+  p-value (margin > 0)      : < 0.001 
+  Mean margin 1999-2018     : 2.555 pts
+  Mean margin 2019-present  : 1.450 pts
+  Welch t (early vs. recent): 2.890 
+  p-value (early vs. recent): 0.004 
+  Trend slope               : -0.054 pts/season
+  p-value (trend)           : 0.012 
+  2020 mean home margin     : 0.138 pts
+  2020 home win percentage  : 50.198 %
+------------------------------------------------------------------------
+Figures saved to figures/fig2_home_field_by_season.png and figures/fig2b_home_win_pct.png

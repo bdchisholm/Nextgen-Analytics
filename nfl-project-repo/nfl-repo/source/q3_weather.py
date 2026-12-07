@@ -17,6 +17,8 @@ Metrics:
     - regression coefficients (pts per mph, pts per deg F), R^2, p-values
     - mean total points for windy vs. calm games, t and p
     - Pearson r for each weather variable
+    - over/under line vs. wind (pts per mph), actual - line vs. wind,
+      and % of games that went under for windy vs. calm games
 
 Plots:
     - Figure 3: average total points by wind-speed bin (bar with error bars)
@@ -53,6 +55,18 @@ def analyze(df):
     calm = d.loc[d["wind"] < WINDY_MPH, "total"]
     tt = stats.ttest_ind(windy, calm, equal_var=False)
 
+    # Control check: does the betting over/under already price in wind?
+    # If the market accounts for wind, the miss (total - total_line)
+    # should not depend on wind speed.
+    b = d.dropna(subset=["total_line"])
+    miss = b["total"] - b["total_line"]
+    line_fit = stats.linregress(b["wind"], b["total_line"])
+    miss_fit = stats.linregress(b["wind"], miss)
+    b_windy = b["wind"] >= WINDY_MPH
+    decided = miss != 0  # pushes removed
+    under_windy = (miss[b_windy & decided] < 0).mean() * 100
+    under_calm = (miss[~b_windy & decided] < 0).mean() * 100
+
     metrics = {
         "games": len(d),
         "intercept": coef[0],
@@ -68,6 +82,12 @@ def analyze(df):
         "n_windy": len(windy),
         "welch_t": tt.statistic,
         "welch_p": tt.pvalue,
+        "line_pts_per_mph": line_fit.slope,
+        "line_p": line_fit.pvalue,
+        "miss_pts_per_mph": miss_fit.slope,
+        "miss_p": miss_fit.pvalue,
+        "under_pct_windy": under_windy,
+        "under_pct_calm": under_calm,
     }
     return d, coef, metrics
 
@@ -106,9 +126,53 @@ def plot(d, coef):
     plt.close("all")
 
 
+LABELS = {
+    "games": ("Games analyzed", ""),
+    "intercept": ("Intercept b0", "pts"),
+    "pts_per_mph_wind": ("Wind coefficient b1", "pts/mph"),
+    "pts_per_degF": ("Temperature coefficient b2", "pts/deg F"),
+    "p_wind": ("p-value (wind)", ""),
+    "p_temp": ("p-value (temperature)", ""),
+    "R2": ("R^2", ""),
+    "r_wind": ("Correlation r (wind)", ""),
+    "r_temp": ("Correlation r (temperature)", ""),
+    "mean_total_windy": (f"Mean total, windy ({WINDY_MPH}+ mph)", "pts"),
+    "mean_total_calm": (f"Mean total, calm (< {WINDY_MPH} mph)", "pts"),
+    "n_windy": ("Windy games", ""),
+    "welch_t": ("Welch t (windy vs. calm)", ""),
+    "welch_p": ("p-value (windy vs. calm)", ""),
+    "line_pts_per_mph": ("Over/under line vs. wind", "pts/mph"),
+    "line_p": ("p-value (line vs. wind)", ""),
+    "miss_pts_per_mph": ("Actual - line vs. wind", "pts/mph"),
+    "miss_p": ("p-value (actual - line)", ""),
+    "under_pct_windy": ("Went under, windy games", "%"),
+    "under_pct_calm": ("Went under, calm games", "%"),
+}
+
+
+def report(m):
+    lines = [
+        "Question 3: How do wind and temperature affect total points in outdoor games?",
+        "Method: multiple linear regression  total = b0 + b1*wind + b2*temp",
+        "-" * 72,
+    ]
+    for k, v in m.items():
+        name, unit = LABELS[k]
+        if isinstance(v, float):
+            if k.endswith("_p") or k.startswith("p_"):
+                v = "< 0.001" if v < 0.001 else f"{v:.3f}"
+            else:
+                v = f"{v:.3f}"
+        lines.append(f"  {name:<30}: {v} {unit}")
+    lines.append("-" * 72)
+    text = "\n".join(lines)
+    print(text)
+    return text
+
+
 if __name__ == "__main__":
     d, coef, m = analyze(load_games())
-    print("Question 3: Weather and scoring")
-    for k, v in m.items():
-        print(f"  {k:>18}: {v:.4g}")
+    report(m)
     plot(d, coef)
+    print("Figures saved to figures/fig3_points_by_wind.png and "
+          "figures/fig3b_temp_vs_total.png")
